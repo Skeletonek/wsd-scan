@@ -115,8 +115,7 @@ Devices grant the scan-available subscriptions (the panel entries) for one hour.
 panel. If the subscriptions are lost, for example because the printer was
 restarted, the process waits for running scans, unsubscribes and exits with a
 non-zero code; the service manager restarts it and it subscribes again. The
-bundled systemd unit (`Restart=on-failure`) and Docker's `--restart
-unless-stopped` both do that.
+bundled systemd unit (`Restart=on-failure`) does that.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -196,13 +195,6 @@ pytest
 
 Tests run without a physical scanner — they cover profile loading, XML template
 substitution, and ScanTicket override logic.
-
-## Docker
-
-```bash
-docker build -t wsd-scan .
-docker run -p 6666:6666 wsd-scan
-```
 
 ## Supported devices
 

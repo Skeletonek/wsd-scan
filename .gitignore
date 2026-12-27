@@ -4,9 +4,6 @@ __pycache__/
 *.swp
 token
 log/
-src/scans/*.jpeg
-src/scans/*.jpg
-src/scans/*.png
-src/scans/*.pdf
-src/scans/*.tiff
 wsd_scan.egg-info/
+.pytest_cache/
+.ruff_cache/

@@ -59,12 +59,9 @@ wsd_scan/                        — Python package (pip-installable)
   templates/                     — XML SOAP templates (ws-scan__*, ws-eventing__*, ws-discovery__*, ws-transfer__*, incl. discovery responses)
   wsd_device_host.py             — Device-host side: WS-Discovery responder (UDP 3702) + WS-Transfer Get metadata for being discovered
 docs/                            — Protocol pitfalls + device quirks (WSD-SCAN-PITFALLS, SAMSUNG-M288X-QUIRKS, EPSON-ET2955-QUIRKS)
-tests/                           — Unit tests (test_unit.py: profiles, templates, structures) + dev scripts (probe_device, test_discovery, test_subscribe, test_e2e, dev_device_host — require physical device)
-scans/.gitignore                 — Scan output directory (created at runtime)
+tests/                           — Unit tests (test_unit.py: profiles, templates, structures) + dev scripts (probe_device, test_discovery, test_subscribe, test_e2e, test_renew, test_scan_worker, dev_device_host — require physical device)
 pyproject.toml                   — Package metadata, entry point: wsd-scan = wsd_scan.cli:main
 requirements.txt                 — Pinned dependencies
-Dockerfile                       — Docker image (python:3.11-slim, exposes 6666)
-start_script.sh                  — Interactive Docker entrypoint
 wsd-scan.service                 — Systemd unit TEMPLATE (placeholders filled by install.sh)
 install.sh                       — Reproducible installer (auto-discovers scanner via UDP + HTTP probe, auto-detects IP, writes env file; system or --user mode)
 uninstall.sh                     — Stops service, removes unit + env file + pip package (manual instructions in README)
@@ -72,7 +69,7 @@ uninstall.sh                     — Stops service, removes unit + env file + pi
 
 ## Tech Stack
 
-- Python 3.6+ (Dockerfile pins 3.11)
+- Python 3.6+
 - Dependencies: python-dateutil, lxml, requests, PyYAML, Pillow (PIL), img2pdf, secure-smtplib
 - Packaged as a pip-installable package via pyproject.toml (setuptools)
 - Entry point: `wsd-scan` console script (wsd_scan.cli:main)
@@ -114,10 +111,6 @@ python -m wsd_scan start -t http://192.168.0.149:8018/wsd -s 192.168.0.110
 
 # Run with debug
 wsd-scan start -t http://192.168.0.149:8018/wsd -s 192.168.0.110 -d
-
-# Docker
-docker build -t wsd-scan .
-docker run -p 6666:6666 wsd-scan
 ```
 
 The `-t` flag is the WSD endpoint URL of the scanner. The `-s` flag is the local IP the scanner can reach (for callback). Port 6666 is the default for the HTTP event listener (configurable via `--port`).

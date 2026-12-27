@@ -27,7 +27,7 @@ DEFAULT_PORT = 6666
 # re-subscribing from scratch (creates new panel entries and, according to docs/SAMSUNG-M288X-QUIRKS.md,
 # can crash the device), every subscription is renewed with WS-Eventing Renew. If the subscriptions are
 # gone (device restarted or unreachable), the process unsubscribes and exits with a non-zero code so the
-# service manager (systemd Restart=on-failure, Docker restart policy) starts it again and it subscribes
+# service manager (systemd Restart=on-failure) starts it again and it subscribes
 # afresh. If the device does not support Renew at all, it exits the same way shortly before expiry.
 # Exit codes: 2 = subscribe failed, 3 = subscriptions lost, 4 = planned re-subscribe (no Renew support).
 RENEW_INTERVAL_S = int(os.environ.get("WSD_SCAN_RENEW_S", "300"))
@@ -40,7 +40,9 @@ def _renew_all(hosted_service, subscription_ids):
     """Renew every subscription. Returns "ok", "fault" or "unreachable"."""
     for sub_id in subscription_ids:
         try:
-            if not wsd_eventing__operations.wsd_renew(hosted_service, sub_id, RENEW_EXPIRES):
+            if not wsd_eventing__operations.wsd_renew(
+                hosted_service, sub_id, RENEW_EXPIRES
+            ):
                 return "fault"
         except Exception as e:
             logger.warning("Renew of %s failed: %s", sub_id, e)
@@ -51,7 +53,9 @@ def _renew_all(hosted_service, subscription_ids):
 def _subscription_alive(hosted_service, sub_id):
     """True if the device still knows the subscription, False if not, None if the device is unreachable."""
     try:
-        return wsd_eventing__operations.wsd_get_status(hosted_service, sub_id) is not False
+        return (
+            wsd_eventing__operations.wsd_get_status(hosted_service, sub_id) is not False
+        )
     except Exception as e:
         logger.warning("GetStatus failed: %s", e)
         return None
@@ -75,7 +79,7 @@ def read_profiles_from_yaml():
     profiles_dir = wsd_common.abs_path("profiles")
 
     files = []
-    for (dirpath, dirnames, filenames) in walk(profiles_dir):
+    for dirpath, dirnames, filenames in walk(profiles_dir):
         files.extend(filenames)
         break
 
@@ -88,11 +92,15 @@ def read_profiles_from_yaml():
                 # either absolute paths, ~/Pictures/scans, or $HOME/Pictures/scans
                 for key in ("target_folder", "work_folder"):
                     if yaml_object.get(key):
-                        yaml_object[key] = os.path.expandvars(os.path.expanduser(yaml_object[key]))
+                        yaml_object[key] = os.path.expandvars(
+                            os.path.expanduser(yaml_object[key])
+                        )
                 # WSD_SCAN_OUTPUT_DIR overrides the profile's target_folder
                 out_dir = os.environ.get("WSD_SCAN_OUTPUT_DIR")
                 if out_dir:
-                    yaml_object["target_folder"] = os.path.expandvars(os.path.expanduser(out_dir))
+                    yaml_object["target_folder"] = os.path.expandvars(
+                        os.path.expanduser(out_dir)
+                    )
                 profiles.append(yaml_object)
                 yaml_file.close()
 
@@ -112,7 +120,9 @@ def start(args):
     if args.auto:
         scanners = wsd_discovery__operations.auto_discover_scanners(timeout=5)
         if not scanners:
-            logger.error("No WSD scanners found on the network. Use -t to specify target manually.")
+            logger.error(
+                "No WSD scanners found on the network. Use -t to specify target manually."
+            )
             return
         if len(scanners) == 1:
             target_service = scanners[0]
@@ -153,7 +163,9 @@ def start(args):
 
     logger.info("Device found. Getting metadata...")
     try:
-        (target_info, hosted_services) = wsd_transfer__operations.wsd_get(target_service)
+        (target_info, hosted_services) = wsd_transfer__operations.wsd_get(
+            target_service
+        )
     except StopIteration:
         logger.error("Device did not respond to WS-Transfer Get. It may need a reboot.")
         return
@@ -161,7 +173,9 @@ def start(args):
     # Some devices (e.g. Epson) expose the scan service directly at the target
     # URL and answer Get with WSDL-only metadata, no hosted-service section.
     if not any("wscn:ScannerServiceType" in hs.types for hs in hosted_services):
-        logger.info("No scanner hosted service in metadata; using the target URL as the scan service endpoint.")
+        logger.info(
+            "No scanner hosted service in metadata; using the target URL as the scan service endpoint."
+        )
         scan_service = wsd_transfer__structures.HostedService()
         scan_service.types = ["wscn:ScannerServiceType"]
         scan_service.ep_ref_addr = target or target_service.ep_ref_addr
@@ -218,19 +232,22 @@ def start(args):
             logger.info("Pushing profiles to device...")
 
             # One all-events subscription (status, job events, etc.)
-            all_events_sub = wsd_scan__events.wsd_scanner_all_events_subscribe(hosted_service, listen_addr)
+            all_events_sub = wsd_scan__events.wsd_scanner_all_events_subscribe(
+                hosted_service, listen_addr
+            )
             subscription_ids.append(all_events_sub)
 
             # One scan-available subscription per profile (creates panel entries)
             for profile in wsd_globals.scan_profiles:
                 client_context = profile["id"]
-                result = wsd_scan__events.wsd_scan_available_event_subscribe(hosted_service,
-                                                                             profile["name"],
-                                                                             client_context,
-                                                                             listen_addr)
+                result = wsd_scan__events.wsd_scan_available_event_subscribe(
+                    hosted_service, profile["name"], client_context, listen_addr
+                )
                 if not result:
-                    logger.error("Subscribe for profile %s failed; exiting so the service can retry.",
-                                 client_context)
+                    logger.error(
+                        "Subscribe for profile %s failed; exiting so the service can retry.",
+                        client_context,
+                    )
                     leave(2)
                 sub_id, dest_token = result
                 subscription_ids.append(sub_id)
@@ -243,7 +260,7 @@ def start(args):
             # (they last 1 hour, PT1H) instead of re-subscribing from scratch.
             logger.info("Profiles pushed. Waiting for scan events on port %d...", port)
             renewable = [s for s in subscription_ids if s]
-            renew_works = None          # unknown until the first Renew
+            renew_works = None  # unknown until the first Renew
             next_renew = time.monotonic() + RENEW_INTERVAL_S
             resubscribe_at = time.monotonic() + RESUBSCRIBE_S
 
@@ -259,28 +276,47 @@ def start(args):
                     result = _renew_all(hosted_service, renewable)
                     if result == "ok":
                         if renew_works is None:
-                            logger.info("Renew accepted by the device; renewing every %d s.", RENEW_INTERVAL_S)
+                            logger.info(
+                                "Renew accepted by the device; renewing every %d s.",
+                                RENEW_INTERVAL_S,
+                            )
                         else:
-                            logger.info("Renew ok (%d subscription(s)).", len(renewable))
+                            logger.info(
+                                "Renew ok (%d subscription(s)).", len(renewable)
+                            )
                         renew_works = True
                     elif result == "unreachable":
-                        logger.error("Device unreachable during Renew; exiting so the service can re-subscribe.")
+                        logger.error(
+                            "Device unreachable during Renew; exiting so the service can re-subscribe."
+                        )
                         leave(3)
                     else:
-                        alive = _subscription_alive(hosted_service, renewable[0]) if renewable else False
+                        alive = (
+                            _subscription_alive(hosted_service, renewable[0])
+                            if renewable
+                            else False
+                        )
                         if alive is None:
-                            logger.error("Device unreachable after a Renew fault; exiting to re-subscribe.")
+                            logger.error(
+                                "Device unreachable after a Renew fault; exiting to re-subscribe."
+                            )
                             leave(3)
                         elif renew_works or alive is False:
-                            logger.warning("Subscriptions are no longer valid (device restarted?); "
-                                           "exiting to re-subscribe.")
+                            logger.warning(
+                                "Subscriptions are no longer valid (device restarted?); "
+                                "exiting to re-subscribe."
+                            )
                             leave(3)
                         else:
-                            logger.warning("Device rejects Renew; re-subscribing cleanly every %d s instead.",
-                                           RESUBSCRIBE_S)
+                            logger.warning(
+                                "Device rejects Renew; re-subscribing cleanly every %d s instead.",
+                                RESUBSCRIBE_S,
+                            )
                             renew_works = False
                 if renew_works is False and now >= resubscribe_at:
-                    logger.info("Re-subscribing before the subscriptions expire (Renew not supported).")
+                    logger.info(
+                        "Re-subscribing before the subscriptions expire (Renew not supported)."
+                    )
                     leave(4)
                 try:
                     current_mtime = os.path.getmtime(profiles_dir)
@@ -294,7 +330,9 @@ def start(args):
                             if ctx in wsd_scan__events.profile_map:
                                 wsd_scan__events.profile_map[ctx] = p
                                 logger.info("Updated profile: %s", ctx)
-                        logger.info("Profile reload complete (%d profiles).", len(new_profiles))
+                        logger.info(
+                            "Profile reload complete (%d profiles).", len(new_profiles)
+                        )
                 except Exception as e:
                     logger.debug("Profile reload check failed: %s", e)
 
@@ -306,16 +344,22 @@ def start_server_thread(self_ip, port=DEFAULT_PORT):
 
 
 def start_server(self_ip, port=DEFAULT_PORT):
-    context = {"queues": wsd_scan__events.QueuesSet(),
-               "device": wsd_device_host.discovery_fields(self_ip, port)}
+    context = {
+        "queues": wsd_scan__events.QueuesSet(),
+        "device": wsd_device_host.discovery_fields(self_ip, port),
+    }
     responder = wsd_device_host.DiscoveryResponder(self_ip, port)
     responder.start()
-    server = wsd_scan__events.HTTPServerWithContext(('', port), wsd_scan__events.RequestHandler, context)
+    server = wsd_scan__events.HTTPServerWithContext(
+        ("", port), wsd_scan__events.RequestHandler, context
+    )
     server.serve_forever()
 
 
 def list_devices(args):
-    logger.info("Scanning for WSD devices on the network (timeout %ds)...", args.timeout)
+    logger.info(
+        "Scanning for WSD devices on the network (timeout %ds)...", args.timeout
+    )
     scanners = wsd_discovery__operations.auto_discover_scanners(timeout=args.timeout)
     if not scanners:
         print("No WSD scanners found.")
@@ -324,7 +368,7 @@ def list_devices(args):
     for i, s in enumerate(scanners):
         print("  [%d] %s" % (i, s.ep_ref_addr))
         if s.xaddrs:
-            print("      XAddrs: %s" % ', '.join(s.xaddrs))
+            print("      XAddrs: %s" % ", ".join(s.xaddrs))
 
 
 def list_profiles(args):
@@ -358,11 +402,13 @@ def test_connection(args):
         return
     print("Device found: %s" % target_service.ep_ref_addr)
     if target_service.xaddrs:
-        print("XAddrs: %s" % ', '.join(target_service.xaddrs))
+        print("XAddrs: %s" % ", ".join(target_service.xaddrs))
     try:
         result = wsd_transfer__operations.wsd_get(target_service)
     except StopIteration:
-        print("FAILED: Device did not respond to WS-Transfer Get. It may need a reboot.")
+        print(
+            "FAILED: Device did not respond to WS-Transfer Get. It may need a reboot."
+        )
         return
     if result is False:
         print("FAILED: Device did not respond to WS-Transfer Get.")
@@ -375,7 +421,7 @@ def test_connection(args):
         if "wscn:ScannerServiceType" in hs.types:
             print("  [SCANNER] %s" % hs.ep_ref_addr)
         else:
-            print("  [other]   %s (%s)" % (hs.ep_ref_addr, ', '.join(hs.types)))
+            print("  [other]   %s (%s)" % (hs.ep_ref_addr, ", ".join(hs.types)))
     has_scanner = any("wscn:ScannerServiceType" in hs.types for hs in hosted_services)
     print()
     if has_scanner:
@@ -391,41 +437,91 @@ def main():
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    parser = argparse.ArgumentParser(description='WSD Scan — push-scan receiver')
+    parser = argparse.ArgumentParser(description="WSD Scan — push-scan receiver")
     parser.set_defaults(func=noop)
     subparsers = parser.add_subparsers()
 
     start_parser = subparsers.add_parser("start", help="Start the scan receiver")
-    start_parser.add_argument('-t', '--target', action="store", default=None, type=str,
-                              help="WSD endpoint URL of the scanner (e.g. http://192.168.0.149:8018/wsd). "
-                                   "Required unless --auto is used.")
-    start_parser.add_argument('-s', '--self', action="store", default=None, type=str,
-                              help="Local IP the scanner can reach (default: auto-detect, or WSD_SCAN_SELF_IP)")
-    start_parser.add_argument('-e', '--endpoint-reference', action="store", default=None, type=str,
-                              help="Device endpoint reference (a urn:uuid) to use as wsa:To when the "
-                                   "scanner does not answer an HTTP probe and rejects a bare URL. Read it "
-                                   "from a UDP WS-Discovery ProbeMatch. Only needed with --target.")
-    start_parser.add_argument('-p', '--port', action="store", type=int, default=None,
-                              help="HTTP listener port (default: %d, or WSD_SCAN_PORT)" % DEFAULT_PORT)
-    start_parser.add_argument('--auto', action="store_true", default=False,
-                              help="Auto-discover WSD scanners via UDP multicast (no -t needed)")
-    start_parser.add_argument('-d', '--debug', action="store_true", default=False,
-                              help="Enable debug output (SOAP exchanges)")
+    start_parser.add_argument(
+        "-t",
+        "--target",
+        action="store",
+        default=None,
+        type=str,
+        help="WSD endpoint URL of the scanner (e.g. http://192.168.0.149:8018/wsd). "
+        "Required unless --auto is used.",
+    )
+    start_parser.add_argument(
+        "-s",
+        "--self",
+        action="store",
+        default=None,
+        type=str,
+        help="Local IP the scanner can reach (default: auto-detect, or WSD_SCAN_SELF_IP)",
+    )
+    start_parser.add_argument(
+        "-e",
+        "--endpoint-reference",
+        action="store",
+        default=None,
+        type=str,
+        help="Device endpoint reference (a urn:uuid) to use as wsa:To when the "
+        "scanner does not answer an HTTP probe and rejects a bare URL. Read it "
+        "from a UDP WS-Discovery ProbeMatch. Only needed with --target.",
+    )
+    start_parser.add_argument(
+        "-p",
+        "--port",
+        action="store",
+        type=int,
+        default=None,
+        help="HTTP listener port (default: %d, or WSD_SCAN_PORT)" % DEFAULT_PORT,
+    )
+    start_parser.add_argument(
+        "--auto",
+        action="store_true",
+        default=False,
+        help="Auto-discover WSD scanners via UDP multicast (no -t needed)",
+    )
+    start_parser.add_argument(
+        "-d",
+        "--debug",
+        action="store_true",
+        default=False,
+        help="Enable debug output (SOAP exchanges)",
+    )
     start_parser.set_defaults(func=start)
 
     # list-devices: discover WSD scanners on the network
-    ld_parser = subparsers.add_parser("list-devices", help="Discover WSD scanners on the local network")
-    ld_parser.add_argument('--timeout', action="store", type=int, default=5,
-                           help="Discovery timeout in seconds (default: 5)")
+    ld_parser = subparsers.add_parser(
+        "list-devices", help="Discover WSD scanners on the local network"
+    )
+    ld_parser.add_argument(
+        "--timeout",
+        action="store",
+        type=int,
+        default=5,
+        help="Discovery timeout in seconds (default: 5)",
+    )
     ld_parser.set_defaults(func=list_devices)
 
     # list-profiles: show loaded scan profiles
-    subparsers.add_parser("list-profiles", help="List available scan profiles").set_defaults(func=list_profiles)
+    subparsers.add_parser(
+        "list-profiles", help="List available scan profiles"
+    ).set_defaults(func=list_profiles)
 
     # test-connection: probe a device and verify it has a scanner service
-    tc_parser = subparsers.add_parser("test-connection", help="Test connection to a WSD scanner")
-    tc_parser.add_argument('-t', '--target', action="store", required=True, type=str,
-                           help="WSD endpoint URL of the scanner (e.g. http://192.168.0.149:8018/wsd)")
+    tc_parser = subparsers.add_parser(
+        "test-connection", help="Test connection to a WSD scanner"
+    )
+    tc_parser.add_argument(
+        "-t",
+        "--target",
+        action="store",
+        required=True,
+        type=str,
+        help="WSD endpoint URL of the scanner (e.g. http://192.168.0.149:8018/wsd)",
+    )
     tc_parser.set_defaults(func=test_connection)
 
     args = parser.parse_args()
