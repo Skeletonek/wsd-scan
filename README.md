@@ -176,6 +176,7 @@ Lexmark, Epson, OKI, Ricoh, Samsung, Xerox). Tested with:
 - HP Laser MFP 137fnw (original upstream)
 - Samsung M288x Series MFP
 - HP Color Laser MFP 179fnw (multi-page ADF, Renew)
+- Epson ET-2955
 
 ## Dependencies
 

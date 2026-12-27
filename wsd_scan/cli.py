@@ -8,10 +8,12 @@ import time
 import yaml
 
 from . import wsd_common
+from . import wsd_device_host
 from . import wsd_discovery__operations
 from . import wsd_globals
 from . import wsd_scan__events
 from . import wsd_transfer__operations
+from . import wsd_transfer__structures
 from . import wsd_discovery__parsers
 from . import wsd_discovery__structures
 from . import wsd_eventing__operations
@@ -148,12 +150,21 @@ def start(args):
         logger.error("Device did not respond to WS-Transfer Get. It may need a reboot.")
         return
 
+    # Some devices (e.g. Epson) expose the scan service directly at the target
+    # URL and answer Get with WSDL-only metadata, no hosted-service section.
+    if not any("wscn:ScannerServiceType" in hs.types for hs in hosted_services):
+        logger.info("No scanner hosted service in metadata; using the target URL as the scan service endpoint.")
+        scan_service = wsd_transfer__structures.HostedService()
+        scan_service.types = ["wscn:ScannerServiceType"]
+        scan_service.ep_ref_addr = args.target or target_service.ep_ref_addr
+        hosted_services.append(scan_service)
+
     logger.info("Loading profiles...")
     wsd_globals.scan_profiles = read_profiles_from_yaml()
     logger.info("Loaded %d profile(s).", len(wsd_globals.scan_profiles))
 
     logger.info("Starting HTTP listener on port %d...", port)
-    start_server_thread(port)
+    start_server_thread(args.self, port)
 
     for hosted_service in hosted_services:
         if "wscn:ScannerServiceType" in hosted_service.types:
@@ -269,14 +280,17 @@ def start(args):
                     logger.debug("Profile reload check failed: %s", e)
 
 
-def start_server_thread(port=DEFAULT_PORT):
+def start_server_thread(self_ip, port=DEFAULT_PORT):
     # daemon: if start() fails after this point the process must end (and be restarted), not hang on the listener
-    t = threading.Thread(target=start_server, args=(port,), daemon=True)
+    t = threading.Thread(target=start_server, args=(self_ip, port), daemon=True)
     t.start()
 
 
-def start_server(port=DEFAULT_PORT):
-    context = {"queues": wsd_scan__events.QueuesSet()}
+def start_server(self_ip, port=DEFAULT_PORT):
+    context = {"queues": wsd_scan__events.QueuesSet(),
+               "device": wsd_device_host.discovery_fields(self_ip, port)}
+    responder = wsd_device_host.DiscoveryResponder(self_ip, port)
+    responder.start()
     server = wsd_scan__events.HTTPServerWithContext(('', port), wsd_scan__events.RequestHandler, context)
     server.serve_forever()
 

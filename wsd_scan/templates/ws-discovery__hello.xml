@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='ASCII'?>
+<s:Envelope xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+            xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery"
+            xmlns:s="http://www.w3.org/2003/05/soap-envelope">
+    <s:Header>
+        <a:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Hello</a:Action>
+        <a:MessageID>{{MSG_ID}}</a:MessageID>
+        <a:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</a:To>
+    </s:Header>
+    <s:Body>
+        <d:Hello>
+            <a:EndpointReference>
+                <a:Address>{{DEVICE_URN}}</a:Address>
+            </a:EndpointReference>
+            <d:Types>wsdp:Device wscn:ScanDeviceType</d:Types>
+            <d:XAddrs>{{XADDRS}}</d:XAddrs>
+            <d:MetadataVersion>1</d:MetadataVersion>
+        </d:Hello>
+    </s:Body>
+</s:Envelope>

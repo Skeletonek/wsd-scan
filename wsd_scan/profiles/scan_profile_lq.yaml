@@ -5,9 +5,9 @@ name: Color LQ
 # color to use e.g. RGB24, Grayscale8, BlackAndWhite1
 color: RGB24
 # WSD format string (device-dependent; Samsung M288x supports: jfif, tiff-single-uncompressed)
-format: jfif
+format: tiff-single-uncompressed
 # the image format which will be used by PIL for saving
-image_format: jpeg
+image_format: png
 # quality of the image (0-100) — used for PIL save quality
 quality: 50
 # the folder where the images are stored
@@ -19,6 +19,6 @@ use_pdf: True
 # paper size - valid values are: A4, A5, Letter
 paper_size: A4
 # resolution (dpi) - Samsung M288x supports: 75, 100, 150, 200, 300
-resolution: 200
+resolution: 300
 # input source - valid values are: Auto, ADF, Platen
-input_src: Auto
+input_src: Platen

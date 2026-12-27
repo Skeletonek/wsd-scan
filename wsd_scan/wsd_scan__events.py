@@ -17,6 +17,7 @@ from PIL import Image
 
 from . import mail_service
 from . import wsd_common
+from . import wsd_device_host
 from . import wsd_eventing__operations
 from . import wsd_globals
 from . import wsd_scan__operations
@@ -310,14 +311,20 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         message = self._read_body(request_headers)
 
         self.protocol_version = "HTTP/1.1"
+
+        x = etree.fromstring(message)
+        action = wsd_common.xml_find(x, ".//wsa:Action").text
+        if action == 'http://schemas.xmlsoap.org/ws/2004/09/transfer/Get':
+            self.handle_transfer_get(x)
+            return
+
+        # Events are one-way: acknowledge immediately with 202 (no body).
         self.send_response(202)
         self.send_header("Content-Type", "application/soap+xml")
         self.send_header("Content-Length", "0")
         self.send_header("Connection", "close")
         self.end_headers()
 
-        x = etree.fromstring(message)
-        action = wsd_common.xml_find(x, ".//wsa:Action").text
         (prefix, _, action) = action.rpartition('/')
         if prefix != 'http://schemas.microsoft.com/windows/2006/08/wdp/scan':
             return
@@ -341,6 +348,28 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         elif action == 'JobEndStateEvent':
             self.handle_job_end_state_event(context['queues'], x)
+
+    def handle_transfer_get(self, xml_tree):
+        """
+        Answer WS-Transfer Get directed at our own device endpoint with this
+        machine's device metadata (DPWS ThisModel/ThisDevice/Relationship).
+        Needed so printers that discover us via WS-Discovery can verify we host
+        a WSD scan service.
+        """
+        if wsd_globals.debug is True:
+            logger.debug("WS-TRANSFER GET\n%s",
+                         etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+        device_fields = self.server.context.get("device")
+        body = wsd_device_host.build_get_response(xml_tree, device_fields) if device_fields else b""
+        self.send_response(200 if body else 400)
+        self.send_header("Content-Type", "application/soap+xml")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+        if wsd_globals.debug is True and body:
+            logger.debug("GET RESPONSE\n%s", body.decode("ASCII"))
 
     @staticmethod
     def handle_scan_available_event(xml_tree):

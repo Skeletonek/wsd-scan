@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='ASCII'?>
+<s:Envelope xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+            xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+            xmlns:wsdp="http://schemas.xmlsoap.org/ws/2006/02/devprof"
+            xmlns:pnpx="http://schemas.microsoft.com/windows/pnpx/2005/10"
+            xmlns:wscn="http://schemas.microsoft.com/windows/2006/08/wdp/scan">
+    <s:Header>
+        <a:Action>http://schemas.xmlsoap.org/ws/2004/09/transfer/GetResponse</a:Action>
+        <a:MessageID>{{MSG_ID}}</a:MessageID>
+        <a:RelatesTo>{{RELATES_TO}}</a:RelatesTo>
+        <a:To>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</a:To>
+    </s:Header>
+    <s:Body>
+        <wsdp:Metadata>
+            <wsdp:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/ThisModel">
+                <wsdp:ThisModel>
+                    <wsdp:Manufacturer>{{MANUFACTURER}}</wsdp:Manufacturer>
+                    <wsdp:ManufacturerUrl>https://example.org</wsdp:ManufacturerUrl>
+                    <wsdp:ModelName>{{MODEL_NAME}}</wsdp:ModelName>
+                    <wsdp:ModelNumber>{{MODEL_NUMBER}}</wsdp:ModelNumber>
+                    <wsdp:ModelUrl>https://example.org</wsdp:ModelUrl>
+                    <wsdp:PresentationUrl>http://{{SELF_IP}}/</wsdp:PresentationUrl>
+                    <pnpx:DeviceCategory>Scanner</pnpx:DeviceCategory>
+                    <wsdp:FirmwareVersion>{{FW_VERSION}}</wsdp:FirmwareVersion>
+                    <wsdp:SerialNumber>{{SERIAL_NUMBER}}</wsdp:SerialNumber>
+                </wsdp:ThisModel>
+            </wsdp:MetadataSection>
+            <wsdp:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/ThisDevice">
+                <wsdp:ThisDevice>
+                    <wsdp:FriendlyName>{{FRIENDLY_NAME}}</wsdp:FriendlyName>
+                    <wsdp:FirmwareVersion>{{FW_VERSION}}</wsdp:FirmwareVersion>
+                </wsdp:ThisDevice>
+            </wsdp:MetadataSection>
+            <wsdp:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/Relationship">
+                <wsdp:Relationship Type="http://schemas.xmlsoap.org/ws/2006/02/devprof/host">
+                    <wsdp:Host>
+                        <a:EndpointReference>
+                            <a:Address>{{DEVICE_URN}}</a:Address>
+                        </a:EndpointReference>
+                        <wsdp:ServiceId>urn:uuid:1f7aa3a0-9b7e-4a3f-9a5f-000000000001</wsdp:ServiceId>
+                    </wsdp:Host>
+                    <wsdp:Hosted>
+                        <a:EndpointReference>
+                            <a:Address>{{SCAN_SERVICE_ADDR}}</a:Address>
+                        </a:EndpointReference>
+                        <wsdp:Types>wscn:ScanDeviceType</wsdp:Types>
+                        <wsdp:ServiceId>urn:uuid:1f7aa3a0-9b7e-4a3f-9a5f-000000000002</wsdp:ServiceId>
+                    </wsdp:Hosted>
+                </wsdp:Relationship>
+            </wsdp:MetadataSection>
+        </wsdp:Metadata>
+    </s:Body>
+</s:Envelope>

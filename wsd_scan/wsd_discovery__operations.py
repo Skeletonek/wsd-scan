@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- encoding: utf-8 -*-
 
+import concurrent.futures
 import logging
 import os
 import pickle
@@ -11,6 +12,7 @@ import struct
 import typing
 
 import lxml.etree as etree
+import requests
 
 from . import wsd_common, \
     wsd_discovery__structures, \
@@ -192,6 +194,58 @@ def wsd_multicast_probe(timeout: int = 4) \
         sock.close()
 
 
+def http_probe_scanners(port: int = 80, path: str = "/WDP/SCAN", timeout: float = 1.0) \
+        -> typing.List[wsd_discovery__structures.TargetService]:
+    """
+    Probe every host on the local /24 with a WS-Transfer Get directed at an
+    Epson-style WS-Scan endpoint (http://<host>:<port><path>). Some devices
+    (e.g. Epson ET-29xx) never answer WS-Discovery UDP probes, so the only
+    way to find them is asking their HTTP port directly.
+
+    :return: list of TargetService objects whose ep_ref_addr is the working
+             scan service URL
+    """
+    logger.info("No devices via multicast; probing HTTP %s%s on the local subnet...", port, path)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+    finally:
+        s.close()
+    prefix = local_ip.rsplit(".", 1)[0]
+
+    message = wsd_common.message_from_file(
+        wsd_common.abs_path("templates/ws-transfer__get.xml"),
+        FROM=wsd_globals.urn,
+        TO="{{PROBE_TO}}",
+    )
+
+    hosts = ["%s.%d" % (prefix, i) for i in range(1, 255) if "%s.%d" % (prefix, i) != local_ip]
+
+    def probe(host):
+        try:
+            # Devices validate wsa:To against their own address — build per host.
+            url = "http://%s:%d%s" % (host, port, path)
+            data = message.replace("{{PROBE_TO}}", url).encode("ASCII")
+            r = requests.post(url, headers=wsd_common.headers, data=data, timeout=timeout)
+            if r.status_code == 200 and b"ScannerServiceType" in r.content:
+                ts = wsd_discovery__structures.TargetService()
+                ts.ep_ref_addr = url
+                ts.xaddrs = {url}
+                return ts
+        except Exception:
+            pass
+        return None
+
+    devices = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=64) as pool:
+        for ts in pool.map(probe, hosts):
+            if ts is not None:
+                logger.info("Discovered scanner via HTTP probe: %s", ts.ep_ref_addr)
+                devices.append(ts)
+    return devices
+
+
 def auto_discover_scanners(timeout: int = 4) \
         -> typing.List[wsd_discovery__structures.TargetService]:
     """
@@ -207,8 +261,14 @@ def auto_discover_scanners(timeout: int = 4) \
     devices = wsd_multicast_probe(timeout)
 
     if not devices:
-        logger.warning("No devices found via multicast. Use -t to specify target manually.")
-        return []
+        # Epson-style devices ignore WS-Discovery entirely — ask their HTTP port
+        # instead. The probe verifies the scanner service itself, so those
+        # devices need no further metadata check.
+        devices = http_probe_scanners()
+        if not devices:
+            logger.warning("No devices found via multicast or HTTP probe. Use -t to specify target manually.")
+            return []
+        return devices
 
     scanners = []
     for device in devices:

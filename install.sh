@@ -91,7 +91,11 @@ echo
 # 1. venv + editable install
 if [[ ! -d "$VENV_DIR" ]]; then
     echo "[1/4] Creating project venv..."
-    python3 -m venv "$VENV_DIR"
+    if ! python3 -m venv "$VENV_DIR" 2>&1; then
+        echo "ERROR: python3 venv creation failed." >&2
+        echo "       On Debian/Raspbian install it with: sudo apt install python3-venv python3-pip" >&2
+        exit 1
+    fi
 else
     echo "[1/4] Project venv exists."
 fi
@@ -108,19 +112,18 @@ if [[ -z "$TARGET" ]]; then
         fi
     else
         echo "[3/4] Auto-discovering WSD scanners (${DISCOVERY_TIMEOUT}s timeout)..."
-        # Inline Python: multicast probe (UDP only, fast), filter for /wsd endpoints
+        # UDP multicast first; devices that ignore WS-Discovery (e.g. Epson) are
+        # found by an HTTP probe of their WS-Scan endpoint. ep_ref_addr is a
+        # usable http URL for both paths.
         DISCOVERED=$("$VENV_DIR/bin/python" -c "
-from wsd_scan.wsd_discovery__operations import wsd_multicast_probe
-devices = wsd_multicast_probe(timeout=$DISCOVERY_TIMEOUT)
-for s in devices:
-    for xaddr in s.xaddrs:
-        if '/wsd' in xaddr:
-            print(xaddr)
-            break
+from wsd_scan.wsd_discovery__operations import auto_discover_scanners
+for s in auto_discover_scanners(timeout=$DISCOVERY_TIMEOUT):
+    if s.ep_ref_addr.startswith('http'):
+        print(s.ep_ref_addr)
 " 2>/dev/null)
 
         if [[ -z "$DISCOVERED" ]]; then
-            echo "      No scanners found via multicast."
+            echo "      No scanners found."
             read -rp "      Enter scanner WSD endpoint URL manually: " TARGET
             if [[ -z "$TARGET" ]]; then
                 echo "ERROR: target URL is required." >&2
@@ -149,8 +152,8 @@ fi
 if [[ -z "$SELF_IP" ]]; then
     DETECTED_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[\d.]+')
     if [[ -n "$DETECTED_IP" ]]; then
-        read -rp "Local IP the scanner can reach [$DETECTED_IP]: " SELF_IP
-        SELF_IP="${SELF_IP:-$DETECTED_IP}"
+        SELF_IP="$DETECTED_IP"
+        echo "      Self IP auto-detected: $SELF_IP"
     else
         read -rp "Local IP the scanner can reach: " SELF_IP
     fi
@@ -217,6 +220,13 @@ rm -f "$TMPUNIT"
 
 # Ensure scan dir exists (ReadWritePaths target)
 mkdir -p "$SCAN_DIR"
+
+# Keep profiles in sync with the scan dir so scans always land there
+for PROFILE in "$REPO_DIR"/wsd_scan/profiles/scan_profile_*.yaml; do
+    if grep -q '^target_folder:' "$PROFILE"; then
+        sed -i "s|^target_folder: .*|target_folder: $SCAN_DIR|" "$PROFILE"
+    fi
+done
 
 # Write install record for uninstall.sh
 cat > "$RECORD" <<EOF
