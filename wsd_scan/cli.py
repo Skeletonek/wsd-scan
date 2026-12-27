@@ -34,6 +34,11 @@ RENEW_INTERVAL_S = int(os.environ.get("WSD_SCAN_RENEW_S", "300"))
 RENEW_EXPIRES = os.environ.get("WSD_SCAN_RENEW_EXPIRES", "PT1H")
 RESUBSCRIBE_S = int(os.environ.get("WSD_SCAN_RESUBSCRIBE_S", "3300"))
 SCAN_WAIT_S = int(os.environ.get("WSD_SCAN_WAIT_FOR_SCANS_S", "300"))
+# Subscribe failures are retried in-process with backoff: a systemd restart
+# storm would push duplicate panel entries onto the device until it refuses
+# everything (observed on the Epson).
+SUBSCRIBE_RETRY_MIN_S = int(os.environ.get("WSD_SCAN_SUBSCRIBE_RETRY_S", "30"))
+SUBSCRIBE_RETRY_MAX_S = int(os.environ.get("WSD_SCAN_SUBSCRIBE_MAX_RETRY_S", "600"))
 
 
 def _renew_all(hosted_service, subscription_ids):
@@ -84,7 +89,7 @@ def read_profiles_from_yaml():
         break
 
     profiles = []
-    for file in files:
+    for file in sorted(files):
         if file not in excluded_files:
             with open(profiles_dir + "/" + file) as yaml_file:
                 yaml_object = yaml.load(yaml_file, Loader=yaml.FullLoader)
@@ -103,6 +108,9 @@ def read_profiles_from_yaml():
                     )
                 profiles.append(yaml_object)
                 yaml_file.close()
+
+    # Push (and panel-list) profiles in their declared order
+    profiles.sort(key=lambda p: p.get("order", 999))
 
     return profiles
 
@@ -237,24 +245,36 @@ def start(args):
             )
             subscription_ids.append(all_events_sub)
 
-            # One scan-available subscription per profile (creates panel entries)
-            for profile in wsd_globals.scan_profiles:
+            # One scan-available subscription per profile (creates panel entries).
+            # Only successful subscriptions are kept; the failed one is retried
+            # with backoff so a device hiccup cannot flood the panel with
+            # duplicate entries via restart storms.
+            pending = list(wsd_globals.scan_profiles)
+            backoff = SUBSCRIBE_RETRY_MIN_S
+            while pending:
+                profile = pending[0]
                 client_context = profile["id"]
                 result = wsd_scan__events.wsd_scan_available_event_subscribe(
                     hosted_service, profile["name"], client_context, listen_addr
                 )
                 if not result:
                     logger.error(
-                        "Subscribe for profile %s failed; exiting so the service can retry.",
+                        "Subscribe for profile %s failed; retrying in %d s.",
                         client_context,
+                        backoff,
                     )
-                    leave(2)
+                    time.sleep(backoff)
+                    backoff = min(backoff * 2, SUBSCRIBE_RETRY_MAX_S)
+                    continue
                 sub_id, dest_token = result
                 subscription_ids.append(sub_id)
                 if dest_token is not None:
                     wsd_scan__events.profile_map[client_context] = profile
                     wsd_scan__events.token_map[client_context] = dest_token
                     wsd_scan__events.host_map[client_context] = hosted_service
+                pending.pop(0)
+                backoff = SUBSCRIBE_RETRY_MIN_S
+                logger.info("Subscribed profile: %s", client_context)
 
             # Subscribe once, then keep the process alive and renew the subscriptions
             # (they last 1 hour, PT1H) instead of re-subscribing from scratch.

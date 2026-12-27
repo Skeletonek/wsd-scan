@@ -1,4 +1,6 @@
 # id is used as the client_context and has to be unique
+# panel ordering: profiles are pushed (and listed) in this order
+order: 5
 id: pdf_gray
 # display name that will be shown on the printer
 name: PDF Grayscale
