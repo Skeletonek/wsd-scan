@@ -39,6 +39,9 @@ SCAN_WAIT_S = int(os.environ.get("WSD_SCAN_WAIT_FOR_SCANS_S", "300"))
 # everything (observed on the Epson).
 SUBSCRIBE_RETRY_MIN_S = int(os.environ.get("WSD_SCAN_SUBSCRIBE_RETRY_S", "30"))
 SUBSCRIBE_RETRY_MAX_S = int(os.environ.get("WSD_SCAN_SUBSCRIBE_MAX_RETRY_S", "600"))
+# Devices process destination pushes slowly; bursting all of them in one go
+# corrupts their destination table (observed on the Epson: entries vanished).
+SUBSCRIBE_DELAY_S = float(os.environ.get("WSD_SCAN_SUBSCRIBE_DELAY_S", "1"))
 
 
 def _renew_all(hosted_service, subscription_ids):
@@ -275,6 +278,8 @@ def start(args):
                 pending.pop(0)
                 backoff = SUBSCRIBE_RETRY_MIN_S
                 logger.info("Subscribed profile: %s", client_context)
+                if pending:
+                    time.sleep(SUBSCRIBE_DELAY_S)
 
             # Subscribe once, then keep the process alive and renew the subscriptions
             # (they last 1 hour, PT1H) instead of re-subscribing from scratch.

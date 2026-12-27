@@ -125,7 +125,6 @@ class DiscoveryResponder(threading.Thread):
         logger.info(
             "WS-Discovery responder listening on UDP %d (%s)", udp_port, self.self_ip
         )
-        self.send_hello()
         while not self.stop_flag.is_set():
             try:
                 data, addr = sock.recvfrom(65536)
@@ -190,28 +189,6 @@ class DiscoveryResponder(threading.Thread):
             addr,
             self.fields["XADDRS"],
         )
-
-    def send_hello(self):
-        """
-        Announce presence on the multicast group, like a device powering on.
-        """
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 4)
-        try:
-            for _ in range(3):
-                sock.sendto(
-                    wsd_common.message_from_file(
-                        wsd_common.abs_path("templates/ws-discovery__hello.xml"),
-                        **self.fields,
-                    ).encode("ASCII"),
-                    (mcast_v4, udp_port),
-                )
-            logger.info(
-                "Sent WS-Discovery Hello (device %s)", self.fields["DEVICE_URN"]
-            )
-        finally:
-            sock.close()
-
 
 def wsd_globals_debug():
     from . import wsd_globals
