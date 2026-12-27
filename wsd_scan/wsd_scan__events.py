@@ -3,11 +3,13 @@
 
 import copy
 import http.server
+import json
 import logging
 import os
 import queue
 import shutil
 import threading
+import time
 import typing
 from datetime import datetime, timedelta
 
@@ -47,173 +49,177 @@ def _count_scan(delta):
         _active_scans += delta
 
 
-def wsd_scanner_all_events_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                     notify_addr: str,
-                                     expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_scanner_all_events_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to ScannerElementsChange events.
+    Subscribe to ScannerElementsChange events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerElementsChangeEvent"
     event_uri += " http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusSummaryEvent"
     event_uri += " http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusConditionEvent"
     event_uri += " http://schemas.microsoft.com/windows/2006/08/wdp/scan/JobStatusEvent"
     event_uri += " http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusConditionClearedEvent"
-    event_uri += " http://schemas.microsoft.com/windows/2006/08/wdp/scan/JobEndStateEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    event_uri += (
+        " http://schemas.microsoft.com/windows/2006/08/wdp/scan/JobEndStateEvent"
+    )
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
 
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_scanner_elements_change_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                          notify_addr: str,
-                                          expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_scanner_elements_change_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to ScannerElementsChange events.
+    Subscribe to ScannerElementsChange events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerElementsChangeEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
 
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_scanner_status_summary_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                         notify_addr: str,
-                                         expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_scanner_status_summary_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to ScannerStatusSummary events.
+    Subscribe to ScannerStatusSummary events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
-     """
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
+    """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusSummaryEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_scanner_status_condition_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                           notify_addr: str,
-                                           expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_scanner_status_condition_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to ScannerStatusCondition events.
+    Subscribe to ScannerStatusCondition events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusConditionEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_scanner_status_condition_cleared_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                                   notify_addr: str,
-                                                   expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_scanner_status_condition_cleared_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to ScannerStatusConditionCleared events.
+    Subscribe to ScannerStatusConditionCleared events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/ScannerStatusConditionClearedEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_job_status_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                             notify_addr: str,
-                             expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_job_status_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to JobStatus events.
+    Subscribe to JobStatus events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/JobStatusEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
-def wsd_job_end_state_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                notify_addr: str,
-                                expiration: typing.Union[datetime, timedelta] = None) \
-        -> typing.Union[bool, str]:
+def wsd_job_end_state_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+) -> typing.Union[bool, str]:
     """
-        Subscribe to JobEndState events.
+    Subscribe to JobEndState events.
 
-        :param hosted_scan_service: the wsd service to receive event notifications from
-        :param expiration: Expiration time, as a datetime or timedelta object
-        :param notify_addr: The address to send notifications to.
-        :return: False if a fault message is received, a subscription ID otherwise
+    :param hosted_scan_service: the wsd service to receive event notifications from
+    :param expiration: Expiration time, as a datetime or timedelta object
+    :param notify_addr: The address to send notifications to.
+    :return: False if a fault message is received, a subscription ID otherwise
     """
     event_uri = "http://schemas.microsoft.com/windows/2006/08/wdp/scan/JobEndStateEvent"
-    x = wsd_eventing__operations.wsd_subscribe(hosted_scan_service,
-                                               event_uri,
-                                               notify_addr,
-                                               expiration)
+    x = wsd_eventing__operations.wsd_subscribe(
+        hosted_scan_service, event_uri, notify_addr, expiration
+    )
     if x is False:
         return False
     return wsd_common.xml_find(x, ".//wse:Identifier").text
 
 
 # TODO: handle this subscription with wsd_eventing__operations.wsd_subscribe()
-def wsd_scan_available_event_subscribe(hosted_scan_service: wsd_transfer__structures.HostedService,
-                                       display_str: str,
-                                       context_str: str,
-                                       notify_addr: str,
-                                       expiration: typing.Union[datetime, timedelta] = None):
+def wsd_scan_available_event_subscribe(
+    hosted_scan_service: wsd_transfer__structures.HostedService,
+    display_str: str,
+    context_str: str,
+    notify_addr: str,
+    expiration: typing.Union[datetime, timedelta] = None,
+):
     """
         Subscribe to ScanAvailable events.
 
@@ -239,16 +245,20 @@ def wsd_scan_available_event_subscribe(hosted_scan_service: wsd_transfer__struct
     if expiration is not None:
         expiration_tag = "<wse:Expires>%s</wse:Expires>" % expiration
 
-    fields_map = {"FROM": wsd_globals.urn,
-                  "TO": hosted_scan_service.ep_ref_addr,
-                  "NOTIFY_ADDR": notify_addr,
-                  "OPT_EXPIRATION": expiration_tag,
-                  "DISPLAY_STR": display_str,
-                  "CONTEXT": context_str}
+    fields_map = {
+        "FROM": wsd_globals.urn,
+        "TO": hosted_scan_service.ep_ref_addr,
+        "NOTIFY_ADDR": notify_addr,
+        "OPT_EXPIRATION": expiration_tag,
+        "DISPLAY_STR": display_str,
+        "CONTEXT": context_str,
+    }
     try:
-        x = wsd_common.submit_request({hosted_scan_service.ep_ref_addr},
-                                      "ws-scan__scan_available_event_subscribe.xml",
-                                      fields_map)
+        x = wsd_common.submit_request(
+            {hosted_scan_service.ep_ref_addr},
+            "ws-scan__scan_available_event_subscribe.xml",
+            fields_map,
+        )
         dest_token = wsd_common.xml_find(x, ".//sca:DestinationToken").text
         subscription_id = wsd_common.xml_find(x, ".//wse:Identifier").text
         return subscription_id, dest_token
@@ -275,7 +285,6 @@ class HTTPServerWithContext(http.server.HTTPServer):
 
 
 class RequestHandler(http.server.BaseHTTPRequestHandler):
-
     def _read_body(self, request_headers):
         # Some devices POST their event notifications with a chunked
         # Transfer-Encoding and no Content-Length. Read the body accordingly
@@ -299,8 +308,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self.rfile.read(2)  # consume CRLF after each chunk
             return b"".join(chunks)
 
-        logger.warning("POST with neither Content-Length nor chunked "
-                       "Transfer-Encoding; assuming empty body")
+        logger.warning(
+            "POST with neither Content-Length nor chunked "
+            "Transfer-Encoding; assuming empty body"
+        )
         return b""
 
     def do_POST(self):
@@ -314,7 +325,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         x = etree.fromstring(message)
         action = wsd_common.xml_find(x, ".//wsa:Action").text
-        if action == 'http://schemas.xmlsoap.org/ws/2004/09/transfer/Get':
+        if action == "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get":
             self.handle_transfer_get(x)
             return
 
@@ -325,29 +336,29 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
 
-        (prefix, _, action) = action.rpartition('/')
-        if prefix != 'http://schemas.microsoft.com/windows/2006/08/wdp/scan':
+        (prefix, _, action) = action.rpartition("/")
+        if prefix != "http://schemas.microsoft.com/windows/2006/08/wdp/scan":
             return
-        if action == 'ScanAvailableEvent':
+        if action == "ScanAvailableEvent":
             self.handle_scan_available_event(x)
 
-        elif action == 'ScannerElementsChangeEvent':
-            self.handle_scanner_elements_change_event(context['queues'], x)
+        elif action == "ScannerElementsChangeEvent":
+            self.handle_scanner_elements_change_event(context["queues"], x)
 
-        elif action == 'ScannerStatusSummaryEvent':
-            self.handle_scanner_status_summary_event(context['queues'], x)
+        elif action == "ScannerStatusSummaryEvent":
+            self.handle_scanner_status_summary_event(context["queues"], x)
 
-        elif action == 'ScannerStatusConditionEvent':
-            self.handle_scanner_status_condition_event(context['queues'], x)
+        elif action == "ScannerStatusConditionEvent":
+            self.handle_scanner_status_condition_event(context["queues"], x)
 
-        elif action == 'ScannerStatusConditionClearedEvent':
-            self.handle_scanner_status_condition_cleared_event(context['queues'], x)
+        elif action == "ScannerStatusConditionClearedEvent":
+            self.handle_scanner_status_condition_cleared_event(context["queues"], x)
 
-        elif action == 'JobStatusEvent':
-            self.handle_job_status_event(context['queues'], x)
+        elif action == "JobStatusEvent":
+            self.handle_job_status_event(context["queues"], x)
 
-        elif action == 'JobEndStateEvent':
-            self.handle_job_end_state_event(context['queues'], x)
+        elif action == "JobEndStateEvent":
+            self.handle_job_end_state_event(context["queues"], x)
 
     def handle_transfer_get(self, xml_tree):
         """
@@ -357,10 +368,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         a WSD scan service.
         """
         if wsd_globals.debug is True:
-            logger.debug("WS-TRANSFER GET\n%s",
-                         etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "WS-TRANSFER GET\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
         device_fields = self.server.context.get("device")
-        body = wsd_device_host.build_get_response(xml_tree, device_fields) if device_fields else b""
+        body = (
+            wsd_device_host.build_get_response(xml_tree, device_fields)
+            if device_fields
+            else b""
+        )
         self.send_response(200 if body else 400)
         self.send_header("Content-Type", "application/soap+xml")
         self.send_header("Content-Length", str(len(body)))
@@ -374,24 +393,39 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def handle_scan_available_event(xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("SCAN AVAILABLE EVENT\n%s",
-                         etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "SCAN AVAILABLE EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
         client_context = wsd_common.xml_find(xml_tree, ".//sca:ClientContext").text
         scan_identifier = wsd_common.xml_find(xml_tree, ".//sca:ScanIdentifier").text
         input_source_el = wsd_common.xml_find(xml_tree, ".//sca:InputSource")
         input_source = input_source_el.text if input_source_el is not None else None
-        logger.info("Scan requested: context=%s source=%s", client_context, input_source)
-        t = threading.Thread(target=device_initiated_scan_worker,
-                             args=(client_context,
-                                   scan_identifier,
-                                   "scan-" + datetime.now().strftime("%Y-%m-%d_%H_%M_%S"),
-                                   input_source))
+        logger.info(
+            "Scan requested: context=%s source=%s", client_context, input_source
+        )
+        t = threading.Thread(
+            target=device_initiated_scan_worker,
+            args=(
+                client_context,
+                scan_identifier,
+                "scan-" + datetime.now().strftime("%Y-%m-%d_%H_%M_%S"),
+                input_source,
+            ),
+        )
         t.start()
 
     @staticmethod
     def handle_scanner_elements_change_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("SCANNER ELEMENTS CHANGE EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "SCANNER ELEMENTS CHANGE EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
 
         sca_config = wsd_common.xml_find(xml_tree, ".//sca:ScannerConfiguration")
         sca_descr = wsd_common.xml_find(xml_tree, ".//sca:ScannerDescription")
@@ -408,7 +442,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def handle_scanner_status_summary_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("SCANNER STATUS SUMMARY EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "SCANNER STATUS SUMMARY EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
 
         state = wsd_common.xml_find(xml_tree, ".//sca:ScannerState").text
         reasons = []
@@ -422,7 +461,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def handle_scanner_status_condition_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("SCANNER STATUS CONDITION EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "SCANNER STATUS CONDITION EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
 
         cond = wsd_common.xml_find(xml_tree, ".//sca:DeviceCondition")
         cond = wsd_scan__parsers.parse_scanner_condition(cond)
@@ -431,7 +475,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def handle_scanner_status_condition_cleared_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("SCANNER STATUS CONDITION CLEARED EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "SCANNER STATUS CONDITION CLEARED EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
 
         cond = wsd_common.xml_find(xml_tree, ".//sca:DeviceConditionCleared")
         cond_id = int(wsd_common.xml_find(cond, ".//sca:ConditionId").text)
@@ -441,14 +490,24 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def handle_job_status_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("JOB STATUS EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "JOB STATUS EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
             s = wsd_common.xml_find(xml_tree, ".//sca:JobStatus")
             queues.job_status_q.put(wsd_scan__parsers.parse_job_status(s))
 
     @staticmethod
     def handle_job_end_state_event(queues, xml_tree):
         if wsd_globals.debug is True:
-            logger.debug("JOB END STATE EVENT\n%s", etree.tostring(xml_tree, pretty_print=True, xml_declaration=True).decode("ASCII"))
+            logger.debug(
+                "JOB END STATE EVENT\n%s",
+                etree.tostring(
+                    xml_tree, pretty_print=True, xml_declaration=True
+                ).decode("ASCII"),
+            )
             s = wsd_common.xml_find(xml_tree, ".//sca:JobEndState")
             queues.job_ended_q.put(wsd_scan__parsers.parse_job_summary(s))
 
@@ -461,18 +520,18 @@ class WSDScannerMonitor:
     directly to the device. This class listens to events and so polling devices is no longer needed.
     """
 
-    def __init__(self,
-                 service: wsd_transfer__structures.HostedService,
-                 listen_addr,
-                 port):
+    def __init__(
+        self, service: wsd_transfer__structures.HostedService, listen_addr, port
+    ):
         self.service = service
-        (self.description,
-         self.configuration,
-         self.status,
-         self.std_ticket) = wsd_scan__operations.wsd_get_scanner_elements(service)
+        (self.description, self.configuration, self.status, self.std_ticket) = (
+            wsd_scan__operations.wsd_get_scanner_elements(service)
+        )
         self.active_jobs = {}
         for aj in wsd_scan__operations.wsd_get_active_jobs(service):
-            self.active_jobs[aj.status.id] = wsd_scan__operations.wsd_get_job_elements(service, aj.status.id)
+            self.active_jobs[aj.status.id] = wsd_scan__operations.wsd_get_job_elements(
+                service, aj.status.id
+            )
         self.job_history = {}
         for ej in wsd_scan__operations.wsd_get_job_history(service):
             self.job_history[ej.status.id] = ej
@@ -481,10 +540,9 @@ class WSDScannerMonitor:
 
         self.queues = QueuesSet()
 
-        context = {"allow_device_initiated_scans": False,
-                   "queues": self.queues}
+        context = {"allow_device_initiated_scans": False, "queues": self.queues}
 
-        self.server = HTTPServerWithContext(('', port), RequestHandler, context)
+        self.server = HTTPServerWithContext(("", port), RequestHandler, context)
         self.listener = threading.Thread(target=self.server.serve_forever, args=())
         self.listener.start()
 
@@ -538,7 +596,9 @@ class WSDScannerMonitor:
             self.queues.sc_cond_q.task_done()
         while self.queues.sc_cond_clr_q.empty() is not True:
             (c_id, c_time) = self.queues.sc_cond_clr_q.get()
-            self.status.conditions_history[c_time] = copy.deepcopy(self.status.active_conditions[c_id])
+            self.status.conditions_history[c_time] = copy.deepcopy(
+                self.status.active_conditions[c_id]
+            )
             del self.status.active_conditions[c_id]
             self.queues.sc_cond_clr_q.task_done()
         while self.queues.sc_stat_sum_q.empty() is not True:
@@ -550,7 +610,9 @@ class WSDScannerMonitor:
         while self.queues.job_status_q.empty() is not True:
             status = self.queues.job_status_q.get()
             if status.id not in self.active_jobs.keys():
-                self.active_jobs[status.id] = wsd_scan__operations.wsd_get_job_elements(self.service, status.id)
+                self.active_jobs[status.id] = wsd_scan__operations.wsd_get_job_elements(
+                    self.service, status.id
+                )
             else:
                 self.active_jobs[status.id][0] = status
             self.queues.job_status_q.task_done()
@@ -601,9 +663,11 @@ class WSDScannerMonitor:
 
         :return: True if the scanner status has changed, False otherwise
         """
-        return not (self.queues.sc_cond_q.empty()
-                    and self.queues.sc_cond_clr_q.empty()
-                    and self.queues.sc_stat_sum_q.empty())
+        return not (
+            self.queues.sc_cond_q.empty()
+            and self.queues.sc_cond_clr_q.empty()
+            and self.queues.sc_stat_sum_q.empty()
+        )
 
     def job_status_has_changed(self):
         """
@@ -611,14 +675,14 @@ class WSDScannerMonitor:
 
         :return: True if the status of some jobs has changed, False otherwise
         """
-        return not (self.queues.job_status_q.empty()
-                    and self.queues.job_ended_q.empty())
+        return not (
+            self.queues.job_status_q.empty() and self.queues.job_ended_q.empty()
+        )
 
 
-def device_initiated_scan_worker(client_context: str,
-                                 scan_identifier: str,
-                                 file_name: str,
-                                 input_source: str = None):
+def device_initiated_scan_worker(
+    client_context: str, scan_identifier: str, file_name: str, input_source: str = None
+):
     """
     Reply to a ScanAvailable event by issuing the creation of a new scan job.
     Waits for job completion and writes the output to files.
@@ -643,7 +707,9 @@ def _scan_worker(client_context, scan_identifier, file_name, input_source=None):
     host = host_map[client_context]
     dest_token = token_map[client_context]
     profile = profile_map[client_context]
-    description, config, status, std_ticket = wsd_scan__operations.wsd_get_scanner_elements(host)
+    description, config, status, std_ticket = (
+        wsd_scan__operations.wsd_get_scanner_elements(host)
+    )
 
     std_ticket.override_params(profile)
 
@@ -675,7 +741,9 @@ def _scan_worker(client_context, scan_identifier, file_name, input_source=None):
 
     try:
         try:
-            job = wsd_scan__operations.wsd_create_scan_job(host, std_ticket, scan_identifier, dest_token)
+            job = wsd_scan__operations.wsd_create_scan_job(
+                host, std_ticket, scan_identifier, dest_token
+            )
         except RuntimeError as e:
             logger.error("CreateScanJob failed: %s", e)
             job = None
@@ -685,19 +753,28 @@ def _scan_worker(client_context, scan_identifier, file_name, input_source=None):
 
         while job is not None:
             try:
-                img = wsd_scan__operations.wsd_retrieve_image(host, job, "%s_%d" % (file_name, image_id))
+                img = wsd_scan__operations.wsd_retrieve_image(
+                    host, job, "%s_%d" % (file_name, image_id)
+                )
             except Exception as e:
                 logger.error("RetrieveImage failed: %s", e)
                 break
 
             if img is None:
-                logger.warning("RetrieveImage: unexpected answer from the device, stopping after %d image(s).",
-                               image_id)
+                logger.warning(
+                    "RetrieveImage: unexpected answer from the device, stopping after %d image(s).",
+                    image_id,
+                )
                 break
             if img == Image.NONE:
                 break
 
-            picture_file = "%s/%s_%d.%s" % (work_folder, file_name, image_id, save_format)
+            picture_file = "%s/%s_%d.%s" % (
+                work_folder,
+                file_name,
+                image_id,
+                save_format,
+            )
             img.save(picture_file, format=save_format, quality=profile["quality"])
             logger.info("Saved: %s", picture_file)
             picture_files.append(picture_file)
@@ -706,7 +783,13 @@ def _scan_worker(client_context, scan_identifier, file_name, input_source=None):
             if not adf:
                 break
 
-        if picture_files and profile["use_pdf"]:
+        if picture_files and profile.get("pdf_mode") in ("new", "append"):
+            # Multi-press PDF session: "new" starts a fresh PDF, "append" adds
+            # pages to the still-open one. Pages are kept in a hidden session
+            # dir (needed for rebuilding) until the session times out.
+            _session_add_pages(profile, target_folder, file_name, picture_files)
+            attachments = []
+        elif picture_files and profile["use_pdf"]:
             pdf_file_name = "%s/%s.pdf" % (target_folder, file_name)
             part_file_name = "%s/.%s.pdf.part" % (target_folder, file_name)
             with open(part_file_name, "wb") as f:
@@ -734,3 +817,111 @@ def _scan_worker(client_context, scan_identifier, file_name, input_source=None):
 
     except Exception as e:
         logger.error("Scan worker error: %s", e)
+
+
+# --- Multi-press PDF sessions ("new" / "append" profiles) ---
+
+SESSION_DIRNAME = ".wsd-session"
+
+_session_lock = threading.RLock()
+_session_watchdog_started = False
+_session_target_folder = [None]  # folder holding the open session's state
+
+
+def _session_state_path(target_folder):
+    return os.path.join(target_folder, SESSION_DIRNAME, "state.json")
+
+
+def _load_session(target_folder):
+    try:
+        with open(_session_state_path(target_folder)) as f:
+            st = json.load(f)
+        if os.path.isdir(st["dir"]) and st["pages"] and os.path.isfile(st["pdf"]):
+            return st
+    except (IOError, ValueError, KeyError):
+        pass
+    return None
+
+
+def _save_session(st):
+    with open(os.path.join(st["dir"], "state.json"), "w") as f:
+        json.dump(st, f)
+
+
+def _finalize_session(st):
+    # The PDF on disk is always current (rewritten after every press),
+    # so finalizing just drops the loose page images.
+    shutil.rmtree(st["dir"], ignore_errors=True)
+    logger.info("PDF session finalized: %s (%d page(s))", st["pdf"], len(st["pages"]))
+
+
+def _rebuild_session_pdf(st):
+    part = st["pdf"] + ".part"
+    with open(part, "wb") as f:
+        f.write(img2pdf.convert(st["pages"]))
+    os.replace(part, st["pdf"])
+
+
+def _session_start_watchdog():
+    global _session_watchdog_started
+    with _session_lock:
+        if _session_watchdog_started:
+            return
+        _session_watchdog_started = True
+
+    def run():
+        while True:
+            time.sleep(30)
+            with _session_lock:
+                target = _session_target_folder[0]
+            if target is None:
+                continue
+            st = _load_session(target)
+            if st is not None and time.time() - st["last"] > st["timeout"]:
+                with _session_lock:
+                    _finalize_session(st)
+
+    threading.Thread(target=run, name="pdf-session-watchdog", daemon=True).start()
+
+
+def _session_add_pages(profile, target_folder, file_name, picture_files):
+    """
+    Add freshly scanned pages to a PDF session and rewrite the PDF.
+
+    pdf_mode "new": finalize any open session, start a fresh one.
+    pdf_mode "append": continue the open session; if none (timeout passed,
+    daemon restarted) start a new one.
+    """
+    global _session_target_folder
+    timeout = int(profile.get("session_timeout", 15)) * 60
+    now = time.time()
+
+    with _session_lock:
+        st = _load_session(target_folder)
+        if st is not None and (now - st["last"] > timeout or profile.get("pdf_mode") == "new"):
+            _finalize_session(st)
+            st = None
+        if st is None:
+            sdir = os.path.join(target_folder, SESSION_DIRNAME)
+            shutil.rmtree(sdir, ignore_errors=True)
+            os.makedirs(sdir)
+            st = {"dir": sdir,
+                  "pdf": os.path.join(target_folder, file_name + ".pdf"),
+                  "pages": [],
+                  "last": now,
+                  "timeout": timeout}
+            logger.info("New PDF session: %s", st["pdf"])
+
+        for p in picture_files:
+            dest = os.path.join(st["dir"], os.path.basename(p))
+            shutil.move(p, dest)
+            st["pages"].append(dest)
+        st["last"] = now
+        st["timeout"] = timeout
+
+        _rebuild_session_pdf(st)
+        _save_session(st)
+        logger.info("Saved PDF: %s (%d page(s))", st["pdf"], len(st["pages"]))
+
+        _session_target_folder[0] = target_folder
+        _session_start_watchdog()

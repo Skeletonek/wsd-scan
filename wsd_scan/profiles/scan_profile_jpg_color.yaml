@@ -1,0 +1,15 @@
+# id is used as the client_context and has to be unique
+id: jpg_color
+# display name that will be shown on the printer
+name: JPG Color
+# exif = the device compresses to JPEG in transfer, saved as-is (no re-encode)
+format: exif
+color: RGB24
+image_format: jpeg
+quality: 50
+target_folder: ~/Pictures/scans
+send_email: False
+use_pdf: False
+paper_size: A4
+resolution: 300
+input_src: Platen

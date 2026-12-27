@@ -1,0 +1,17 @@
+# id is used as the client_context and has to be unique
+id: pdf_bw
+# display name that will be shown on the printer
+name: PDF B&W
+pdf_mode: new
+session_timeout: 15
+# 1-bit black & white — best for text, smallest files
+color: BlackAndWhite1
+format: tiff-single-uncompressed
+image_format: png
+quality: 50
+target_folder: ~/Pictures/scans
+send_email: False
+use_pdf: True
+paper_size: A4
+resolution: 300
+input_src: Platen

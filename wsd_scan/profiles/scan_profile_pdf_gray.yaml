@@ -1,0 +1,16 @@
+# id is used as the client_context and has to be unique
+id: pdf_gray
+# display name that will be shown on the printer
+name: PDF Grayscale
+pdf_mode: new
+session_timeout: 15
+color: Grayscale8
+format: tiff-single-uncompressed
+image_format: png
+quality: 50
+target_folder: ~/Pictures/scans
+send_email: False
+use_pdf: True
+paper_size: A4
+resolution: 300
+input_src: Platen

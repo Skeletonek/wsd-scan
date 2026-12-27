@@ -1,0 +1,14 @@
+# id is used as the client_context and has to be unique
+id: png_color
+# display name that will be shown on the printer
+name: PNG Color
+color: RGB24
+format: tiff-single-uncompressed
+image_format: png
+quality: 50
+target_folder: ~/Pictures/scans
+send_email: False
+use_pdf: False
+paper_size: A4
+resolution: 300
+input_src: Platen

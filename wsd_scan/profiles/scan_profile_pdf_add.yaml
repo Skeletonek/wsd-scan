@@ -1,0 +1,17 @@
+# id is used as the client_context and has to be unique
+id: pdf_add
+# display name that will be shown on the printer
+name: Add to PDF Color
+# appends the page to the still-open PDF session (starts a new one if none)
+pdf_mode: append
+session_timeout: 15
+color: RGB24
+format: tiff-single-uncompressed
+image_format: png
+quality: 50
+target_folder: ~/Pictures/scans
+send_email: False
+use_pdf: True
+paper_size: A4
+resolution: 300
+input_src: Platen
