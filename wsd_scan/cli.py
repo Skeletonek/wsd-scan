@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 import signal
+import socket
 import threading
 import time
 
@@ -88,6 +89,10 @@ def read_profiles_from_yaml():
                 for key in ("target_folder", "work_folder"):
                     if yaml_object.get(key):
                         yaml_object[key] = os.path.expandvars(os.path.expanduser(yaml_object[key]))
+                # WSD_SCAN_OUTPUT_DIR overrides the profile's target_folder
+                out_dir = os.environ.get("WSD_SCAN_OUTPUT_DIR")
+                if out_dir:
+                    yaml_object["target_folder"] = os.path.expandvars(os.path.expanduser(out_dir))
                 profiles.append(yaml_object)
                 yaml_file.close()
 
@@ -99,7 +104,10 @@ def start(args):
         wsd_common.enable_debug()
         logging.getLogger("wsd_scan").setLevel(logging.DEBUG)
 
-    port = args.port
+    # Explicit CLI args win over the environment (used by the systemd env file).
+    target = args.target or os.environ.get("WSD_SCAN_TARGET")
+    self_ip = args.self or os.environ.get("WSD_SCAN_SELF_IP")
+    port = args.port or int(os.environ.get("WSD_SCAN_PORT", DEFAULT_PORT))
 
     if args.auto:
         scanners = wsd_discovery__operations.auto_discover_scanners(timeout=5)
@@ -116,16 +124,16 @@ def start(args):
             target_service = scanners[0]
             logger.info("Using first scanner: %s", target_service.ep_ref_addr)
     else:
-        if not args.target:
-            logger.error("Either --auto or --target is required.")
+        if not target:
+            logger.error("Either --auto, --target or WSD_SCAN_TARGET is required.")
             return
-        logger.info("Target: %s", args.target)
+        logger.info("Target: %s", target)
         logger.info("Discovering device...")
         target_service = None
         try:
-            target_service = wsd_discovery__operations.get_device(args.target)
+            target_service = wsd_discovery__operations.get_device(target)
         except Exception as e:
-            logger.info("Direct WS-Discovery probe of %s failed (%s).", args.target, e)
+            logger.info("Direct WS-Discovery probe of %s failed (%s).", target, e)
         if target_service is None:
             # Some scanners do not answer a WS-Discovery Probe sent as an HTTP POST
             # to their scan endpoint (they respond to Probe only over UDP), so
@@ -136,12 +144,12 @@ def start(args):
             # (it can be read from a UDP WS-Discovery ProbeMatch).
             logger.info("No probe response; addressing the target URL directly.")
             target_service = wsd_discovery__structures.TargetService()
-            target_service.ep_ref_addr = args.endpoint_reference or args.target
+            target_service.ep_ref_addr = args.endpoint_reference or target
         # Use the provided URL directly for transport — the device may
         # advertise XAddrs (e.g. secondary interfaces) that are unreachable,
         # causing timeouts. We know this URL works; don't let the probe
         # response override it.
-        target_service.xaddrs = {args.target}
+        target_service.xaddrs = {target}
 
     logger.info("Device found. Getting metadata...")
     try:
@@ -156,15 +164,26 @@ def start(args):
         logger.info("No scanner hosted service in metadata; using the target URL as the scan service endpoint.")
         scan_service = wsd_transfer__structures.HostedService()
         scan_service.types = ["wscn:ScannerServiceType"]
-        scan_service.ep_ref_addr = args.target or target_service.ep_ref_addr
+        scan_service.ep_ref_addr = target or target_service.ep_ref_addr
         hosted_services.append(scan_service)
 
     logger.info("Loading profiles...")
     wsd_globals.scan_profiles = read_profiles_from_yaml()
     logger.info("Loaded %d profile(s).", len(wsd_globals.scan_profiles))
 
+    if not self_ip:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            self_ip = s.getsockname()[0]
+        finally:
+            s.close()
+    if not self_ip:
+        logger.error("Self IP is required (--self or WSD_SCAN_SELF_IP).")
+        return
+
     logger.info("Starting HTTP listener on port %d...", port)
-    start_server_thread(args.self, port)
+    start_server_thread(self_ip, port)
 
     for hosted_service in hosted_services:
         if "wscn:ScannerServiceType" in hosted_service.types:
@@ -380,14 +399,14 @@ def main():
     start_parser.add_argument('-t', '--target', action="store", default=None, type=str,
                               help="WSD endpoint URL of the scanner (e.g. http://192.168.0.149:8018/wsd). "
                                    "Required unless --auto is used.")
-    start_parser.add_argument('-s', '--self', action="store", required=True, type=str,
-                              help="Local IP the scanner can reach (e.g. 192.168.0.110)")
+    start_parser.add_argument('-s', '--self', action="store", default=None, type=str,
+                              help="Local IP the scanner can reach (default: auto-detect, or WSD_SCAN_SELF_IP)")
     start_parser.add_argument('-e', '--endpoint-reference', action="store", default=None, type=str,
                               help="Device endpoint reference (a urn:uuid) to use as wsa:To when the "
                                    "scanner does not answer an HTTP probe and rejects a bare URL. Read it "
                                    "from a UDP WS-Discovery ProbeMatch. Only needed with --target.")
-    start_parser.add_argument('-p', '--port', action="store", type=int, default=DEFAULT_PORT,
-                              help="HTTP listener port (default: %d)" % DEFAULT_PORT)
+    start_parser.add_argument('-p', '--port', action="store", type=int, default=None,
+                              help="HTTP listener port (default: %d, or WSD_SCAN_PORT)" % DEFAULT_PORT)
     start_parser.add_argument('--auto', action="store_true", default=False,
                               help="Auto-discover WSD scanners via UDP multicast (no -t needed)")
     start_parser.add_argument('-d', '--debug', action="store_true", default=False,

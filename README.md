@@ -33,10 +33,12 @@ pip install -e .
 ```
 
 `install.sh` creates a project venv (`.venv/`), pip-installs the package,
-auto-discovers WSD scanners via UDP multicast (filtering for `/wsd` endpoints),
-auto-detects your local IP from the default route, fills the
-`wsd-scan.service` template with those values, enables and starts the service,
-and writes `.install-record` (used by `uninstall.sh`).
+discovers WSD scanners (UDP multicast first, then an HTTP probe for devices
+that ignore WS-Discovery, e.g. Epson), auto-detects your local IP from the
+default route, writes the configuration into an env file
+(`/etc/wsd-scan.env`, or `~/.config/wsd-scan.env` for `--user` installs),
+fills the `wsd-scan.service` template to point at it, and enables and starts
+the service.
 
 If multiple scanners are found, you'll be prompted to pick one. If none are
 found, you can enter the URL manually. Use `--no-discover` to skip
@@ -66,9 +68,10 @@ Commands:
 - `list-profiles` — List loaded scan profiles.
 - `test-connection` — Probe a device, fetch metadata, verify it has a scanner service.
 
-Options for `start`:
+Options for `start` (all optional — values come from CLI, then the
+`WSD_SCAN_*` env vars, then auto-detection):
 - `-t, --target` — WSD endpoint URL of the scanner. Required unless `--auto` is used.
-- `-s, --self` — Local IP the scanner can reach (for callback). Required.
+- `-s, --self` — Local IP the scanner can reach (for callback).
 - `-p, --port` — HTTP listener port (default: 6666).
 - `--auto` — Auto-discover WSD scanners via UDP multicast (no `-t` needed).
 - `-d, --debug` — Enable debug output (SOAP exchanges).
@@ -141,15 +144,48 @@ smtp:
 
 Then set `send_email: True` in the scan profile.
 
+## Configuration
+
+The service reads its configuration from the env file written by `install.sh`
+(`/etc/wsd-scan.env`, or `~/.config/wsd-scan.env` for user installs). Edit it
+and restart the service to reconfigure — no reinstall needed.
+
+| Variable | Meaning |
+| --- | --- |
+| `WSD_SCAN_TARGET` | scanner WSD endpoint URL |
+| `WSD_SCAN_SELF_IP` | local IP the scanner can reach (callbacks) |
+| `WSD_SCAN_PORT` | HTTP listener port (default 6666) |
+| `WSD_SCAN_OUTPUT_DIR` | overrides `target_folder` in all profiles |
+
+CLI flags (`-t`, `-s`, `-p`) override the env file; without any of them the
+values come from the environment, then auto-detection.
+
 ## Uninstall
 
 ```bash
 ./uninstall.sh
 ```
 
-Reads `.install-record` and removes the systemd unit + pip package. Leaves the
-repo, venv, scan outputs, and profiles intact. To fully purge the venv:
+Stops and removes the systemd unit, the env file and the pip package. Leaves
+the repo, venv, scan outputs, and profiles intact. To fully purge the venv:
 `rm -rf .venv`
+
+If you prefer to do it manually, this is everything the installer created:
+
+```bash
+# system-wide service
+sudo systemctl disable --now wsd-scan
+sudo rm /etc/systemd/system/wsd-scan.service /etc/wsd-scan.env
+sudo systemctl daemon-reload
+
+# user-level service
+systemctl --user disable --now wsd-scan
+rm ~/.config/systemd/user/wsd-scan.service ~/.config/wsd-scan.env
+systemctl --user daemon-reload
+
+# pip package and venv (repo-local)
+.venv/bin/pip uninstall wsd-scan   # or simply: rm -rf .venv
+```
 
 ## Running the tests
 

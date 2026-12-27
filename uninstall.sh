@@ -1,76 +1,67 @@
 #!/bin/bash
-# uninstall.sh — remove the wsd-scan install footprint
+# uninstall.sh — stop and remove the wsd-scan service footprint.
 #
-# Reads .install-record (written by install.sh) to know exactly what to
-# remove, then undoes it:
-#   - stops + disables the systemd service, removes the unit, daemon-reload
-#   - pip-uninstalls the package from the project venv
+# Removes (system-wide and/or user-level, whichever exists):
+#   - systemd unit  (/etc/systemd/system/wsd-scan.service
+#                    and/or ~/.config/systemd/user/wsd-scan.service)
+#   - env file      (/etc/wsd-scan.env and/or ~/.config/wsd-scan.env)
+#   - pip package   (from the project venv)
 #
-# Leaves intact: repo, .venv dir, scans, profiles.
-# No ~/.local/bin wrapper removal — handle that manually.
+# Leaves intact: repo, .venv directory, scans, profiles.
+# Full manual cleanup instructions are in README.md ("Uninstall").
 
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RECORD="$REPO_DIR/.install-record"
-
-if [[ ! -f "$RECORD" ]]; then
-    echo "ERROR: $RECORD not found." >&2
-    echo "Either wsd-scan was not installed via install.sh, or the record was deleted." >&2
-    echo "To remove manually: systemctl stop/disable wsd-scan, rm the unit, pip uninstall wsd-scan." >&2
-    exit 1
-fi
-
-source "$RECORD"
+SERVICE="wsd-scan"
+SYSTEM_UNIT="/etc/systemd/system/$SERVICE.service"
+USER_UNIT="$HOME/.config/systemd/user/$SERVICE.service"
+SYSTEM_ENV="/etc/$SERVICE.env"
+USER_ENV="$HOME/.config/$SERVICE.env"
 
 echo "=== wsd-scan uninstaller ==="
-echo "Mode:     $INSTALL_MODE"
-echo "Service:  $SERVICE_NAME"
-echo "Unit:     $UNIT_PATH"
-echo "Venv:     $VENV_PATH"
-echo
-
 removed=()
 
-# Build the systemctl prefix for this mode
-if [[ "$INSTALL_MODE" == "user" ]]; then
-    SCTL="systemctl --user"
-else
-    SCTL="sudo systemctl"
+# User-level service
+if systemctl --user list-unit-files 2>/dev/null | grep -q "$SERVICE"; then
+    echo "[1/3] Stopping + disabling user service..."
+    systemctl --user stop "$SERVICE" 2>/dev/null || true
+    systemctl --user disable "$SERVICE" 2>/dev/null || true
+    removed+=("user service (stopped + disabled)")
 fi
-
-# 1. systemd service
-if $SCTL list-unit-files 2>/dev/null | grep -q "$SERVICE_NAME"; then
-    echo "[1/2] Stopping + disabling service..."
-    $SCTL stop "$SERVICE_NAME" 2>/dev/null || true
-    $SCTL disable "$SERVICE_NAME" 2>/dev/null || true
-    removed+=("service (stopped + disabled)")
-else
-    echo "[1/2] Service not registered."
-fi
-
-if [[ -f "$UNIT_PATH" ]]; then
-    echo "      Removing unit: $UNIT_PATH"
-    if [[ "$INSTALL_MODE" == "user" ]]; then
-        rm -f "$UNIT_PATH"
-    else
-        sudo rm -f "$UNIT_PATH"
+for f in "$USER_UNIT" "$USER_ENV"; do
+    if [[ -f "$f" ]]; then
+        rm -f "$f"
+        systemctl --user daemon-reload 2>/dev/null || true
+        removed+=("removed $f")
     fi
-    $SCTL daemon-reload
-    $SCTL reset-failed "$SERVICE_NAME" 2>/dev/null || true
-    removed+=("unit file removed + daemon-reload")
-fi
+done
 
-# 2. pip package
-if [[ -d "$VENV_PATH" ]] && "$VENV_PATH/bin/pip" show "$PACKAGE_NAME" >/dev/null 2>&1; then
-    echo "[2/2] Uninstalling pip package..."
-    "$VENV_PATH/bin/pip" uninstall -y "$PACKAGE_NAME" -q
-    removed+=("pip package $PACKAGE_NAME (from $VENV_PATH)")
+# System-level service (needs sudo)
+if systemctl list-unit-files 2>/dev/null | grep -q "$SERVICE"; then
+    echo "[2/3] Stopping + disabling system service..."
+    sudo systemctl stop "$SERVICE" 2>/dev/null || true
+    sudo systemctl disable "$SERVICE" 2>/dev/null || true
+    removed+=("system service (stopped + disabled)")
+fi
+for f in "$SYSTEM_UNIT" "$SYSTEM_ENV"; do
+    if [[ -f "$f" ]]; then
+        sudo rm -f "$f"
+        sudo systemctl daemon-reload 2>/dev/null || true
+        removed+=("removed $f")
+    fi
+done
+sudo systemctl reset-failed "$SERVICE" 2>/dev/null || true
+
+# pip package
+if [[ -d "$REPO_DIR/.venv" ]] && "$REPO_DIR/.venv/bin/pip" show "$SERVICE" >/dev/null 2>&1; then
+    echo "[3/3] Uninstalling pip package..."
+    "$REPO_DIR/.venv/bin/pip" uninstall -y "$SERVICE" -q
+    removed+=("pip package (from .venv)")
 else
-    echo "[2/2] No pip package in venv."
+    echo "[3/3] No pip package in venv."
 fi
 
-# Summary
 echo
 if [[ ${#removed[@]} -eq 0 ]]; then
     echo "=== Nothing to remove — already clean. ==="
@@ -83,10 +74,5 @@ fi
 echo
 echo "=== Left intact ==="
 echo "  - repo:     $REPO_DIR"
-echo "  - venv dir: $VENV_PATH  (rm -rf to purge)"
-echo "  - scans:    $SCAN_DIR"
+echo "  - venv dir: $REPO_DIR/.venv  (rm -rf to purge)"
 echo "  - profiles: $REPO_DIR/wsd_scan/profiles/"
-
-# Remove the record itself
-rm -f "$RECORD"
-echo "  - removed .install-record"
