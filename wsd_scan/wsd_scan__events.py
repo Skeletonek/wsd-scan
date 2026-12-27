@@ -259,11 +259,30 @@ def wsd_scan_available_event_subscribe(
             "ws-scan__scan_available_event_subscribe.xml",
             fields_map,
         )
-        dest_token = wsd_common.xml_find(x, ".//sca:DestinationToken").text
-        subscription_id = wsd_common.xml_find(x, ".//wse:Identifier").text
-        return subscription_id, dest_token
     except TimeoutError:
         return False
+
+    # The device can refuse a destination push (subscription limit, churn from
+    # another receiver just unsubscribing...) — surface it as False instead of
+    # crashing on a missing DestinationToken.
+    if wsd_common.check_fault(x):
+        return False
+    dest_token = wsd_common.xml_find(x, ".//sca:DestinationToken")
+    sub_id = wsd_common.xml_find(x, ".//wse:Identifier")
+    if (
+        dest_token is None
+        or dest_token.text is None
+        or sub_id is None
+        or sub_id.text is None
+    ):
+        logger.warning(
+            "Subscribe response without DestinationToken/Identifier:\n%s",
+            etree.tostring(x, pretty_print=True, xml_declaration=True).decode(
+                "ASCII", "replace"
+            ),
+        )
+        return False
+    return sub_id.text, dest_token.text
 
 
 class QueuesSet:
@@ -898,18 +917,22 @@ def _session_add_pages(profile, target_folder, file_name, picture_files):
 
     with _session_lock:
         st = _load_session(target_folder)
-        if st is not None and (now - st["last"] > timeout or profile.get("pdf_mode") == "new"):
+        if st is not None and (
+            now - st["last"] > timeout or profile.get("pdf_mode") == "new"
+        ):
             _finalize_session(st)
             st = None
         if st is None:
             sdir = os.path.join(target_folder, SESSION_DIRNAME)
             shutil.rmtree(sdir, ignore_errors=True)
             os.makedirs(sdir)
-            st = {"dir": sdir,
-                  "pdf": os.path.join(target_folder, file_name + ".pdf"),
-                  "pages": [],
-                  "last": now,
-                  "timeout": timeout}
+            st = {
+                "dir": sdir,
+                "pdf": os.path.join(target_folder, file_name + ".pdf"),
+                "pages": [],
+                "last": now,
+                "timeout": timeout,
+            }
             logger.info("New PDF session: %s", st["pdf"])
 
         for p in picture_files:
